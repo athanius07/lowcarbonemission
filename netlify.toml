@@ -1,0 +1,6 @@
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+[[scheduled.functions]]
+  function = "lcrefresh"
+  cron = "0 3 * * 1"

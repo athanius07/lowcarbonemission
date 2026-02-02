@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Low‑carbon Mining Equipment Tracker</title>
+<style>
+  :root { --bg:#fff; --fg:#111; --muted:#666; --border:#ddd; --accent:#0067b8; --header:#f6f6f6; --pill-bg:#fafafa; --pill-border:#cfcfcf; }
+  @media (prefers-color-scheme: dark){ :root { --bg:#0e1116; --fg:#e6e6e6; --muted:#9aa4af; --border:#273142; --accent:#5aa7ff; --header:#141a23; --pill-bg:#111723; --pill-border:#223049; } }
+  [data-theme="light"] { --bg:#fff; --fg:#111; --muted:#666; --border:#ddd; --accent:#0067b8; --header:#f6f6f6; --pill-bg:#fafafa; --pill-border:#cfcfcf; }
+  [data-theme="dark"] { --bg:#0e1116; --fg:#e6e6e6; --muted:#9aa4af; --border:#273142; --accent:#5aa7ff; --header:#141a23; --pill-bg:#111723; --pill-border:#223049; }
+  html,body{background:var(--bg);color:var(--fg)}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;margin:1.25rem}
+  header{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  h1{font-size:1.35rem;margin:.25rem 0}
+  .muted{color:var(--muted)}
+  .row{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+  .chip{display:inline-flex;align-items:center;gap:.35rem;padding:.3rem .6rem;border:1px solid var(--pill-border);border-radius:999px;background:var(--pill-bg)}
+  .btn{display:inline-flex;align-items:center;gap:.5rem;padding:.55rem .8rem;background:var(--accent);color:#fff;border:none;border-radius:6px;text-decoration:none;cursor:pointer}
+  .btn.secondary{background:transparent;border:1px solid var(--border);color:var(--fg)}
+  .toolbar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.75rem 0}
+  input[type="search"],select{background:transparent;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:.5rem .6rem}
+  table{border-collapse:collapse;width:100%;margin-top:.5rem}
+  th,td{border:1px solid var(--border);padding:.6rem .55rem;vertical-align:top}
+  th{background:var(--header);position:sticky;top:0}
+  .badge{padding:.1rem .4rem;border-radius:4px;border:1px solid var(--border);font-size:.75rem}
+  .badge.dev{background:#ffe9c2;color:#7a3c00}
+  .badge.rel{background:#c1ffd9;color:#124522}
+  .status{white-space:nowrap}
+  footer{margin:1rem 0;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Low‑carbon Mining Equipment Tracker</h1>
+    <div class="muted">Filter by power type, equipment type, OEM or country. Toggle light/dark in the top‑right.</div>
+  </div>
+  <div class="row">
+    <button id="theme" class="btn secondary" title="Toggle theme">🌓 Theme</button>
+    <a id="csv" class="btn" href="#" download="lowcarbon_equipment.csv">⬇︎ CSV</a>
+  </div>
+</header>
+<div class="toolbar">
+  <span class="chip"><input type="checkbox" id="p_battery" checked> <label for="p_battery">Battery</label></span>
+  <span class="chip"><input type="checkbox" id="p_hydrogen" checked> <label for="p_hydrogen">Hydrogen</label></span>
+  <span class="chip"><input type="checkbox" id="p_dieselhybrid" checked> <label for="p_dieselhybrid">Diesel hybrid</label></span>
+  <span class="chip"><input type="checkbox" id="p_methanol" checked> <label for="p_methanol">Methanol / other</label></span>
+  <span class="chip"><input type="checkbox" id="t_dump" checked> <label for="t_dump">Dump truck</label></span>
+  <span class="chip"><input type="checkbox" id="t_dozer" checked> <label for="t_dozer">Bulldozer</label></span>
+  <span class="chip"><input type="checkbox" id="t_grader" checked> <label for="t_grader">Grader</label></span>
+  <span class="chip"><input type="checkbox" id="t_loader" checked> <label for="t_loader">Wheel loader</label></span>
+  <span class="chip"><input type="checkbox" id="t_excavator" checked> <label for="t_excavator">Excavator</label></span>
+</div>
+<div class="toolbar">
+  <input id="q" type="search" placeholder="Search OEM, model, country…" />
+  <span class="chip"><input type="checkbox" id="cached" checked> <label for="cached">Use cached (scheduled)</label></span>
+  <span id="meta" class="chip muted"></span>
+</div>
+<table id="tbl"><thead></thead><tbody></tbody></table>
+<footer class="muted">Tip: combine filters (e.g., Hydrogen + Dump truck) and use the search box for OEM or model keywords.</footer>
+<script>
+  const root = document.documentElement;
+  function applyTheme(mode){ root.setAttribute('data-theme', mode); localStorage.setItem('lce-theme', mode); }
+  (function(){
+    const saved = localStorage.getItem('lce-theme');
+    applyTheme(saved || 'auto');
+    document.getElementById('theme').addEventListener('click', ()=>{
+      const cur = root.getAttribute('data-theme');
+      const next = cur==='auto' ? 'dark' : (cur==='dark' ? 'light' : 'auto');
+      applyTheme(next);
+    });
+  })();
+  function buildQS(){
+    const qs = new URLSearchParams();
+    const ids = ['p_battery','p_hydrogen','p_dieselhybrid','p_methanol','t_dump','t_dozer','t_grader','t_loader','t_excavator'];
+    ids.forEach(id=> qs.set(id.replace('p_','').replace('t_',''), document.getElementById(id).checked? '1':'0'));
+    qs.set('cached', document.getElementById('cached').checked? '1':'0');
+    qs.set('q', document.getElementById('q').value||'');
+    return qs;
+  }
+  async function run(){
+    const qs = buildQS();
+    const url = `/\.netlify/functions/lcequipment?` + qs.toString();
+    const r = await fetch(url);
+    const j = await r.json();
+    document.getElementById('meta').textContent = `Generated: ${j.generated_at} • Rows: ${j.count}`;
+    const head = document.querySelector('#tbl thead');
+    const body = document.querySelector('#tbl tbody');
+    head.innerHTML=''; body.innerHTML='';
+    if(!j.rows || !j.rows.length){ head.innerHTML='<tr><th>No data</th></tr>'; return; }
+    const headers = Object.keys(j.rows[0]);
+    head.innerHTML = '<tr>' + headers.map(h=>`<th>${h}</th>`).join('') + '</tr>';
+    body.innerHTML = j.rows.map(row => '<tr>' + headers.map(h=>{
+      let v = row[h] ?? '';
+      if(h==='Status') v = `<span class="badge ${/Under development/i.test(v)? 'dev':'rel'}">${v}</span>`;
+      return `<td class="${h==='Status'?'status':''}">${v}</td>`; 
+    }).join('') + '</tr>').join('');
+    const csvUrl = `/\.netlify/functions/lcequipment?format=csv&` + qs.toString();
+    document.getElementById('csv').href = csvUrl;
+  }
+  ['p_battery','p_hydrogen','p_dieselhybrid','p_methanol','t_dump','t_dozer','t_grader','t_loader','t_excavator','cached','q']
+    .forEach(id => document.getElementById(id).addEventListener('input', run));
+  run();
+</script>
+</body>
+</html>

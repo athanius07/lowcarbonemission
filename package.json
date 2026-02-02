@@ -1,0 +1,10 @@
+{
+  "name": "lowcarbon-mining-v3",
+  "version": "1.2.0",
+  "private": true,
+  "type": "commonjs",
+  "dependencies": {
+    "@netlify/blobs": "^6.4.0",
+    "csv-stringify": "^6.5.0"
+  }
+}
